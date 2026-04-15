@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>MASTER ADMIN - FULL CONTROL</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        body { background: #0d0d16; color: #fff; font-family: 'Segoe UI', sans-serif; padding: 20px; margin: 0; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; padding: 10px; }
+        .box { background: #161625; padding: 15px; border-radius: 12px; border: 1px solid #333; height: 500px; overflow-y: auto; }
+        h2 { color: #00f2ff; font-size: 16px; border-bottom: 1px solid #333; padding-bottom: 8px; margin-top: 0; text-transform: uppercase; }
+        input, select, textarea { width: 100%; padding: 8px; margin: 5px 0; border-radius: 5px; border: 1px solid #444; background: #000; color: #fff; box-sizing: border-box; font-size: 13px; }
+        button { width: 100%; padding: 10px; background: #00f2ff; color: #000; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; margin-top: 5px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #222; padding: 8px; text-align: left; }
+        th { background: #111; color: #00f2ff; position: sticky; top: 0; }
+        .bank-item { background: #000; border-left: 3px solid #00ff88; padding: 8px; margin-bottom: 8px; font-size: 12px; border-radius: 4px; }
+        .time { color: #666; font-size: 10px; }
+        .amt { color: #00ff88; font-weight: bold; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <h1 style="text-align: center; color: #ffcc00; font-size: 24px; margin: 10px 0;">MASTER CONTROL CENTER</h1>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; height: auto;">
+        <div class="box" style="height: auto;">
+            <h2>💰 CỘNG TIỀN NHANH</h2>
+            <select id="shop-select">
+                <option value="users_shop1">SHOP 1</option>
+                <option value="users_shop2">SHOP 2</option>
+            </select>
+            <input type="text" id="target-user" placeholder="Tên User...">
+            <input type="number" id="amount" placeholder="Số tiền...">
+            <button onclick="addMoney()">CỘNG TIỀN</button>
+        </div>
+        
+        <div class="box" style="height: auto;">
+            <h2>🔑 UP KEY NHANH</h2>
+            <select id="key-path">
+                <option value="shop1/ngay">S1 - Ngày</option>
+                <option value="shop1/tuan">S1 - Tuần</option>
+                <option value="shop2/ngay">S2 - Ngày</option>
+            </select>
+            <input type="text" id="key-input" placeholder="Dán key vào đây...">
+            <button style="background: #00ff88;" onclick="upKey()">UP 1 KEY</button>
+        </div>
+
+        <div class="box" style="height: auto;">
+            <h2>🛠 CÀI ĐẶT</h2>
+            <button onclick="location.reload()" style="background: #333; color: white;">LÀM MỚI TRANG</button>
+            <p style="font-size: 10px; color: #555; text-align: center; margin-top: 10px;">Ghi chú: Luôn bảo mật trang này!</p>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="box">
+            <h2>👥 USER SHOP 1</h2>
+            <table id="table-s1">
+                <thead><tr><th>User</th><th>Số dư</th><th>Lệnh</th></tr></thead>
+                <tbody id="list-s1"></tbody>
+            </table>
+        </div>
+
+        <div class="box">
+            <h2 style="color: #00ff88;">🏦 LỊCH SỬ BANK (AUTO)</h2>
+            <div id="bank-list">
+                <p style="color:#444; text-align:center;">Đang chờ giao dịch mới...</p>
+            </div>
+        </div>
+
+        <div class="box">
+            <h2>👥 USER SHOP 2</h2>
+            <table id="table-s2">
+                <thead><tr><th>User</th><th>Số dư</th><th>Lệnh</th></tr></thead>
+                <tbody id="list-s2"></tbody>
+            </table>
+        </div>
+    </div>
+
+<script>
+    const config = {
+        apiKey: "AIzaSyBk6R1TDZeAxh37JQLgL_6Wl0v8m8Sg0",
+        authDomain: "shopctv-61f96.firebaseapp.com",
+        databaseURL: "https://shopctv-61f96-default-rtdb.asia-southeast1.firebasedatabase.app/",
+        projectId: "shopctv-61f96",
+        appId: "1:610663182342:web:83e255ec7921609395f190"
+    };
+    firebase.initializeApp(config);
+    const db = firebase.database();
+
+    // 1. Load User Shop 1
+    db.ref('users_shop1').on('value', (s) => renderUser('list-s1', s.val(), 'users_shop1'));
+    // 2. Load User Shop 2
+    db.ref('users_shop2').on('value', (s) => renderUser('list-s2', s.val(), 'users_shop2'));
+    // 3. Load Lịch sử Bank
+    db.ref('history_bank').limitToLast(10).on('value', (s) => {
+        const list = document.getElementById('bank-list');
+        list.innerHTML = "";
+        const data = s.val();
+        if(!data) { list.innerHTML = "Chưa có giao dịch."; return; }
+        
+        // Hiện từ mới đến cũ
+        Object.keys(data).reverse().forEach(key => {
+            const item = data[key];
+            list.innerHTML += `
+                <div class="bank-item">
+                    <div class="amt">+ ${Number(item.amount).toLocaleString()}đ</div>
+                    <div style="color: #00f2ff;">User: ${item.user}</div>
+                    <div style="font-size: 11px; color:#888;">Nội dung: ${item.content}</div>
+                    <div class="time">${item.date || ''}</div>
+                </div>
+            `;
+        });
+    });
+
+    function renderUser(id, data, shopPath) {
+        const body = document.getElementById(id);
+        body.innerHTML = "";
+        for(let user in data) {
+            body.innerHTML += `<tr>
+                <td>${user}</td>
+                <td style="color:#ffcc00">${(data[user].balance || 0).toLocaleString()}</td>
+                <td>
+                    <button onclick="delUser('${shopPath}','${user}')" style="background:red; color:white; padding:2px 5px; font-size:10px; width:auto;">Xóa</button>
+                </td>
+            </tr>`;
+        }
+    }
+
+    function addMoney() {
+        const shop = document.getElementById('shop-select').value;
+        const u = document.getElementById('target-user').value.trim().toLowerCase();
+        const amt = parseInt(document.getElementById('amount').value);
+        if(!u || !amt) return alert("Thiếu tin!");
+        db.ref(shop+'/'+u+'/balance').once('value', (s) => {
+            db.ref(shop+'/'+u+'/balance').set((s.val()||0) + amt);
+            // Ghi vào lịch sử luôn để Admin thấy
+            db.ref('history_bank').push({
+                user: u,
+                amount: amt,
+                content: "Admin cộng tay",
+                date: new Date().toLocaleString()
+            });
+            alert("Đã cộng!");
+        });
+    }
+
+    function delUser(path, user) {
+        if(confirm("Xóa thật không?")) db.ref(path+'/'+user).remove();
+    }
+
+    function upKey() {
+        const path = document.getElementById('key-path').value;
+        const key = document.getElementById('key-input').value.trim();
+        if(key) {
+            db.ref('keys/'+path).push(key).then(() => {
+                alert("Up thành công!");
+                document.getElementById('key-input').value = "";
+            });
+        }
+    }
+</script>
+</body>
+</html>
